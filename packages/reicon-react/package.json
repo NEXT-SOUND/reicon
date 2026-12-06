@@ -1,6 +1,6 @@
 {
   "name": "reicon-react",
-  "version": "1.2.6+next-sound.2",
+  "version": "1.2.6+next-sound.3",
   "type": "module",
   "description": "React icon components for Reicon.",
   "main": "./dist/index.js",
@@ -25,5 +25,8 @@
   },
   "peerDependencies": {
     "react": ">=16.8.0"
+  },
+  "devDependencies": {
+    "svgo": "4.1.0"
   }
 }

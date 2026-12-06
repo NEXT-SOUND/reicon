@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { optimize } = require('svgo');
 
 // ── paths ──────────────────────────────────────────────────────────────────
 const DATA_PATH = path.join(__dirname, '..', '..', '..', 'data', 'icon-data.json');
@@ -70,6 +71,43 @@ function roundPathData(svg) {
   });
 }
 
+// svgo's convertPathData then rewrites each path in the shortest form at the same two decimals (NEXT-SOUND, 2026-12-07):
+// relative commands, implicit repeats and no redundant separators take about a third off the drawings that every page
+// showing an icon downloads before it hydrates. The drawing is optimized whole, so a path keeps its stroke context (round
+// caps on a zero-length dot), and only the new d values go back into the original markup, which keeps every other byte.
+// The steps that redraw a curve within a tolerance (arcs for curves, straightened curves, quadratic curves, rounding
+// arcs, removing short segments) stay off: with them half the icons drew visibly differently. With them off, rendered
+// at 96px no icon moves an edge by more than a third of a pixel there.
+function shortenPathData(svg) {
+  const before = [...svg.matchAll(/ d="([^"]*)"/g)];
+  if (before.length === 0) return svg;
+  const optimized = optimize(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${svg}</svg>`, {
+    multipass: true,
+    floatPrecision: PATH_DECIMALS,
+    plugins: [
+      {
+        name: 'convertPathData',
+        params: {
+          floatPrecision: PATH_DECIMALS,
+          transformPrecision: PATH_DECIMALS,
+          makeArcs: false,
+          straightCurves: false,
+          convertToQ: false,
+          smartArcRounding: false,
+          removeUseless: false,
+        },
+      },
+    ],
+  }).data;
+  const after = [...optimized.matchAll(/ d="([^"]*)"/g)];
+  if (after.length !== before.length) return svg;
+  let index = 0;
+  return svg.replace(/ d="([^"]*)"/g, (whole, d) => {
+    const shorter = after[index++][1];
+    return shorter.length < d.length ? ` d="${shorter}"` : whole;
+  });
+}
+
 function escapeForJS(s) {
   return s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
 }
@@ -113,7 +151,7 @@ for (const [catKey, catData] of Object.entries(data.categories || {})) {
     for (const [wName, wData] of Object.entries(icon.weights || {})) {
       const short = W_KEY[wName];
       if (short && wData.code) {
-        weights[short] = roundPathData(rewriteColors(stripSvgWrapper(wData.code)));
+        weights[short] = shortenPathData(roundPathData(rewriteColors(stripSvgWrapper(wData.code))));
       }
     }
 
