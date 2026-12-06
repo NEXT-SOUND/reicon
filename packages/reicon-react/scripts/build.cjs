@@ -233,6 +233,35 @@ for (const icon of icons) {
   fs.copyFileSync(path.join(SRC, 'icons', `${icon.pascal}.d.ts`), path.join(DIST, 'icons', `${icon.pascal}.d.ts`));
 }
 
+// ── single-weight modules (NEXT-SOUND, 2026-12-06) ─────────────────────────
+// `reicon-react/outline` exports each icon drawn in Outline alone (`Heart`) and `reicon-react/filled` each drawn in
+// Filled alone (`HeartFilled`), so a page ships only the drawings it shows: every icon module above carries both
+// weights, and on fromband's Home a third of its icon bytes were drawings never shown. Neither takes `weight`. The
+// drawing sits under the factory's default key, so `strokeWidth` adjusts it exactly as it adjusts that weight above.
+const SINGLE_WEIGHTS = [
+  { dir: 'outline', key: 'O', suffix: '' },
+  { dir: 'filled', key: 'F', suffix: 'Filled' },
+];
+for (const { dir, key, suffix } of SINGLE_WEIGHTS) {
+  fs.mkdirSync(path.join(DIST, dir), { recursive: true });
+  const barrel = [];
+  for (const icon of icons) {
+    const name = icon.pascal + suffix;
+    const drawing = icon.weights[key] || icon.weights[Object.keys(icon.weights)[0]];
+    fs.writeFileSync(
+      path.join(DIST, dir, `${icon.pascal}.js`),
+      `'use client';\nimport createIcon from '../createIcon.js';\n\nconst ${name} = createIcon('${icon.pascal}', {\n  O: \`${escapeForJS(drawing)}\`,\n});\n\nexport { ${name} };\nexport default ${name};\n`,
+    );
+    fs.writeFileSync(
+      path.join(DIST, dir, `${icon.pascal}.d.ts`),
+      `import { SingleWeightIconComponent } from '../createIcon';\n\ndeclare const ${name}: SingleWeightIconComponent;\nexport { ${name} };\nexport default ${name};\n`,
+    );
+    barrel.push(`export { ${name} } from './${icon.pascal}.js';`);
+  }
+  fs.writeFileSync(path.join(DIST, dir, 'index.js'), `// Auto-generated barrel – do not edit\n${barrel.join('\n')}\n`);
+  fs.writeFileSync(path.join(DIST, dir, 'index.d.ts'), `// Auto-generated – do not edit\nexport type { SingleWeightIconComponent, SingleWeightIconProps } from '../createIcon';\n${barrel.join('\n')}\n`);
+}
+
 // ── package.json ───────────────────────────────────────────────────────────
 const srcPkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf-8'));
 const pkg = {
@@ -257,9 +286,25 @@ const pkg = {
       import: './createIcon.js',
       types: './createIcon.d.ts',
     },
+    './outline': {
+      import: './outline/index.js',
+      types: './outline/index.d.ts',
+    },
+    './outline/*': {
+      import: './outline/*.js',
+      types: './outline/*.d.ts',
+    },
+    './filled': {
+      import: './filled/index.js',
+      types: './filled/index.d.ts',
+    },
+    './filled/*': {
+      import: './filled/*.js',
+      types: './filled/*.d.ts',
+    },
   },
   sideEffects: false,
-  files: ['index.js', 'index.d.ts', 'createIcon.js', 'createIcon.d.ts', 'icons/', 'README.md'],
+  files: ['index.js', 'index.d.ts', 'createIcon.js', 'createIcon.d.ts', 'icons/', 'outline/', 'filled/', 'README.md'],
   peerDependencies: {
     react: '>=16.8.0',
   },
